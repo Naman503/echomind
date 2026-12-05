@@ -111,9 +111,24 @@ class Plans(private val db: Db, private val ai: Ai, private val settings: Settin
         return plan
     }
 
+    /**
+     * Nothing to plan from: no talk, notes or task changes for three days, and nothing dated today.
+     * A plan written then only repeats last week's (it kept "finalise the trip" as the focus long after the trip).
+     */
+    suspend fun nothingNew(d: LocalDate = LocalDate.now()): Boolean {
+        val from = d.atStartOfDay(zone).toInstant().toEpochMilli(); val to = d.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val recent = from - 3 * 86_400_000L
+        if ((db.utterances().latest(1).first().firstOrNull()?.startAt ?: 0) >= recent) return false
+        val tasks = db.tasks().live()
+        if (tasks.any { it.updatedAt >= recent || (it.status == "open" && ((it.dueAt ?: 0) in from until to || (it.remindAt ?: 0) in from until to)) }) return false
+        if (runCatching { agenda().range(from, to) }.getOrDefault(emptyList()).any { it.status == "confirmed" }) return false
+        return true
+    }
+
     /** Morning: today's plan, and the week's / month's when they're new or missing. */
     suspend fun morning() {
         val d = LocalDate.now()
+        if (nothingNew(d)) return
         if (get("month", d) == null || d.dayOfMonth == 1) make("month", d)
         if (get("week", d) == null || d.dayOfWeek == DayOfWeek.MONDAY) make("week", d)
         if (get("day", d) == null) make("day", d)

@@ -714,6 +714,7 @@ fun NotificationsScreen() {
                 update { it.copy(morningBriefAt = m.toInt() * 60) }; g.reminders.scheduleDaily(m.toInt() * 60, s.eveningRecapAt)
             })
             SwitchRow("Evening recap & journal", "At ${s.eveningRecapAt / 60}:${"%02d".format(s.eveningRecapAt % 60)}", s.notifyEvening) { v -> update { it.copy(notifyEvening = v) } }
+            SwitchRow("Remind me when listening is off", "After a day off, then every few days — also when travel mode has been on for days", s.remindWhenOff) { v -> update { it.copy(remindWhenOff = v) } }
             var e by remember { mutableFloatStateOf(s.eveningRecapAt / 60f) }
             Slider(e, { e = it }, valueRange = 18f..23f, steps = 4, onValueChangeFinished = {
                 update { it.copy(eveningRecapAt = e.toInt() * 60) }; g.reminders.scheduleDaily(s.morningBriefAt, e.toInt() * 60)

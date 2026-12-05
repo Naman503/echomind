@@ -220,6 +220,23 @@ fun HealthScreen() {
                 EchoCard { TempChart(history, s.maxBatteryTempC.toFloat()) }
             }
             item {
+                // Why listening started and stopped, newest first (kept on the phone only).
+                val log = remember { app.echomind.capture.ListenLog.recent(12) }
+                if (log.isNotEmpty()) {
+                    SectionHeader("Listening history")
+                    EchoCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            log.forEach { e ->
+                                Row {
+                                    Text(app.echomind.ui.Fmt.dayTime(e.at), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(132.dp))
+                                    Text(app.echomind.capture.ListenLog.label(e), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item {
                 SectionHeader("Controls")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(Sp.s)) {
                     if (s.processingPausedUntil > System.currentTimeMillis()) Button(onClick = { set { it.copy(processingPausedUntil = 0) } }) { Text("Resume processing") }

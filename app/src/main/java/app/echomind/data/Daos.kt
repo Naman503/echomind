@@ -40,6 +40,7 @@ interface AudioDao {
     @Query("SELECT EXISTS(SELECT 1 FROM audio WHERE mediaId = :mediaId)") suspend fun hasMedia(mediaId: Long): Boolean
     @Query("SELECT EXISTS(SELECT 1 FROM audio WHERE path = :path)") suspend fun hasPath(path: String): Boolean
     @Query("SELECT path FROM audio WHERE state IN ('pending','working')") suspend fun livePaths(): List<String>
+    @Query("SELECT MAX(endedAt) FROM audio WHERE source = 'mic'") suspend fun lastMicAt(): Long?
     @Query("SELECT * FROM audio WHERE state = 'done' AND endedAt < :before AND path != ''") suspend fun doneBefore(before: Long): List<AudioItem>
     @Query("SELECT * FROM audio WHERE (state != 'done' AND state != 'skipped' AND path != '') OR keptPath IS NOT NULL ORDER BY startedAt DESC LIMIT :n") fun observeRecordings(n: Int): Flow<List<AudioItem>>
     /** keepUntil NULL follows the retention setting (ended before :before); a set value is the user's own choice. */

@@ -65,7 +65,7 @@ class Notifier(private val context: Context) {
     private fun serviceAction(action: String, code: Int, extra: Pair<String, Long>? = null): PendingIntent =
         PendingIntent.getForegroundService(
             context, code,
-            Intent(context, CaptureService::class.java).setAction(action).apply { extra?.let { putExtra(it.first, it.second) } },
+            Intent(context, CaptureService::class.java).setAction(action).putExtra(CaptureService.EXTRA_FROM, "notification").apply { extra?.let { putExtra(it.first, it.second) } },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -393,6 +393,52 @@ class Notifier(private val context: Context) {
             .setAutoCancel(true)
             .setContentIntent(serviceAction(CaptureService.ACTION_START, 15))
             .addAction(0, "Resume listening", serviceAction(CaptureService.ACTION_START, 16))
+            .build())
+    }
+
+    /** After Stop from the notification or a widget: one tap brings listening back. */
+    fun stoppedPrompt() {
+        if (!can()) return
+        val text = "Nothing is kept until you start it again. For a short break, Pause is the better button."
+        nm.notify(ATTENTION_ID, NotificationCompat.Builder(context, ATTENTION)
+            .setSmallIcon(R.drawable.ic_stat_idle)
+            .setContentTitle("Listening is off")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setOnlyAlertOnce(true).setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(open("today", 324))
+            .addAction(0, "Start listening", serviceAction(CaptureService.ACTION_START, 16))
+            .build())
+    }
+
+    /** Listening has been off for days (you stopped it): a nudge that backs off by itself. */
+    fun offReminder(days: Int, since: String) {
+        if (!can()) return
+        val text = "Off since $since, so nothing from ${if (days <= 1) "today" else "the last $days days"} is in your diary, tasks or search. You can turn this reminder off in Settings → Notifications."
+        nm.notify(ATTENTION_ID, NotificationCompat.Builder(context, ATTENTION)
+            .setSmallIcon(R.drawable.ic_stat_idle)
+            .setContentTitle(if (days <= 1) "EchoMind isn't listening" else "EchoMind hasn't listened for $days days")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(open("today", 324))
+            .addAction(0, "Start listening", serviceAction(CaptureService.ACTION_START, 16))
+            .build())
+    }
+
+    /** Travel mode you switched on yourself is still on days later. */
+    fun travelStill(days: Int) {
+        if (!can()) return
+        val text = "EchoMind has been resting for $days days: no listening, no diary. If the trip is over, tap “I'm back”."
+        nm.notify(TRAVEL_ID + 2, NotificationCompat.Builder(context, ATTENTION)
+            .setSmallIcon(R.drawable.ic_travel)
+            .setContentTitle("Still travelling?")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(open("today", 325))
+            .addAction(0, "I'm back", travelAction(TravelReceiver.ACTION_OFF, 331))
             .build())
     }
 

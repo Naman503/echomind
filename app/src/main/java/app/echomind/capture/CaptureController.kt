@@ -101,6 +101,7 @@ class CaptureController(
         val excused = settings.value.isPaused() || settings.value.inQuietHours(t.hour * 60 + t.minute)
         if (settings.value.captureWanted && !excused && beat > 0 && System.currentTimeMillis() - beat > 3 * 60_000L && !Recorder.isRunning()) {
             db.gaps().insert(Gap(startAt = beat, endAt = System.currentTimeMillis(), reason = "stopped"))
+            ListenLog.add("killed", "last heartbeat ${(System.currentTimeMillis() - beat) / 60_000} min ago")
             prefs.edit().putLong("heartbeat", 0).apply()
         }
     }
@@ -122,9 +123,9 @@ class CaptureController(
         return send(CaptureService.ACTION_START)
     }
 
-    fun stop() {
+    fun stop(from: String = "app") {
         scope.launch { settings.update { it.copy(captureWanted = false) } }
-        send(CaptureService.ACTION_STOP)
+        send(CaptureService.ACTION_STOP) { putExtra(CaptureService.EXTRA_FROM, from) }
     }
 
     fun pause(minutes: Long) = send(CaptureService.ACTION_PAUSE) { putExtra(CaptureService.EXTRA_MINUTES, minutes) }

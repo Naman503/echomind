@@ -117,7 +117,7 @@ data class Settings(
     /** Learn likely home and work from where the phone usually is. */
     val travelLearn: Boolean = true,
     /** While travelling, notice you're home from locations other apps already got (no extra battery). */
-    val travelNoticeHome: Boolean = false,
+    val travelNoticeHome: Boolean = true,
     val places: List<app.echomind.brain.Place> = emptyList(),
     /** rest (nothing at all) | places (only note where you are) | record (audio and places, process later) */
     val travelProfile: String = "rest",
@@ -182,6 +182,8 @@ data class Settings(
     val notifyMorning: Boolean = true,
     val notifyEvening: Boolean = true,
     val notifySuggestions: Boolean = true,
+    /** A nudge when listening has been off for a day or more, and when travel mode you switched on is still on days later. */
+    val remindWhenOff: Boolean = true,
     /** The listening notification: minimal | status (running, queue, phone heat) | full (+ today's numbers, next reminder). */
     val statusDetail: String = "full",
 

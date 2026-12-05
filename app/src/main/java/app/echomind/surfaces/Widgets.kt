@@ -110,7 +110,7 @@ private fun openApp(context: Context, route: String? = null): Action =
 
 // A widget tap is one of the few ways Android lets an app start the microphone from the background.
 private fun capture(context: Context, action: String, minutes: Long = 0): Action =
-    actionStartService(Intent(context, CaptureService::class.java).setAction(action).putExtra(CaptureService.EXTRA_MINUTES, minutes), isForegroundService = true)
+    actionStartService(Intent(context, CaptureService::class.java).setAction(action).putExtra(CaptureService.EXTRA_MINUTES, minutes).putExtra(CaptureService.EXTRA_FROM, "widget"), isForegroundService = true)
 
 private fun brief(context: Context): Action =
     actionStartService(Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_BRIEF), isForegroundService = true)

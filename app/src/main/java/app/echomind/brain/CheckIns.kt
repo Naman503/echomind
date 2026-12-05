@@ -74,7 +74,8 @@ class CheckIns(
         if ("tasks" in topics) {
             val open = db.tasks().observeOpen().first()
             // What was due today, or promised today in a conversation: did it happen?
-            open.filter { (it.dueAt != null && it.dueAt < minOf(to, now + 3_600_000L)) || (it.origin != "user" && it.createdAt >= from) }
+            // Not what was due days ago: asking "did you eat dinner?" about last week's dinner helps nobody.
+            open.filter { (it.dueAt != null && it.dueAt < minOf(to, now + 3_600_000L) && it.dueAt >= from - 2 * 86_400_000L) || (it.origin != "user" && it.createdAt >= from) }
                 .sortedWith(compareBy({ it.dueAt ?: Long.MAX_VALUE }, { it.priority })).take(if (kind == "morning") 2 else 5)
                 .forEach { t -> out.add(Q(if (kind == "morning") "Is “${t.title.trimEnd('.')}” still on for today?" else "Did you ${t.title.replaceFirstChar { it.lowercase() }.trimEnd('.')}?", "task", "It was ${if (t.dueAt != null && t.dueAt < to) "due today" else "said in a conversation today"}", taskId = t.id)) }
         }
@@ -257,9 +258,20 @@ Short, specific, one thing per question, no yes/no chains. Never ask what was al
         if (asked.size >= s.quickQuestionsPerDay) return
         val last = db.memory().kv("quickq:last")?.toLongOrNull() ?: 0
         if (now - last < 2 * 3_600_000L) return
-        // Only questions whose answer changes something: a name, or a task.
-        val q = candidates("quick").firstOrNull { it.kind in setOf("who", "task") && (it.ref ?: "t${it.taskId}") !in asked } ?: return
-        db.memory().putKv(Kv(key, (asked + (q.ref ?: "t${q.taskId}")).joinToString("|"), now))
+        // Questions nobody answers stop coming: after three in a row, one a week until you answer one.
+        // (The last question stays answerable; it is only counted once.)
+        val unanswered = last > 0 && !db.memory().kv("quickq:pending").isNullOrEmpty() && db.memory().kv("quickq:counted") != last.toString()
+        val ignored = (db.memory().kv("quickq:ignored")?.toIntOrNull() ?: 0) + if (unanswered) 1 else 0
+        if (unanswered) { db.memory().putKv(Kv("quickq:counted", last.toString(), now)); db.memory().putKv(Kv("quickq:ignored", ignored.toString(), now)) }
+        if (!mayAskQuick(ignored, now - last)) return
+        // Only questions whose answer changes something: a name, or a task. Each is asked on two days at most.
+        val q = candidates("quick").firstOrNull {
+            val ref = it.ref ?: "t${it.taskId}"
+            it.kind in setOf("who", "task") && ref !in asked && (db.memory().kv("quickq:n:$ref")?.toIntOrNull() ?: 0) < 2
+        } ?: return
+        val ref = q.ref ?: "t${q.taskId}"
+        db.memory().putKv(Kv("quickq:n:$ref", ((db.memory().kv("quickq:n:$ref")?.toIntOrNull() ?: 0) + 1).toString(), now))
+        db.memory().putKv(Kv(key, (asked + ref).joinToString("|"), now))
         db.memory().putKv(Kv("quickq:last", now.toString(), now))
         db.memory().putKv(Kv("quickq:pending", Js.json.encodeToString(Q.serializer(), q), now))
         notifier.quickQuestion(q.question, q.why)
@@ -270,8 +282,14 @@ Short, specific, one thing per question, no yes/no chains. Never ask what was al
     suspend fun answerQuick(text: String): List<String> {
         val q = db.memory().kv("quickq:pending")?.let { runCatching { Js.json.decodeFromString(Q.serializer(), it) }.getOrNull() } ?: return emptyList()
         db.memory().putKv(Kv("quickq:pending", "", System.currentTimeMillis()))
+        db.memory().putKv(Kv("quickq:ignored", "0", System.currentTimeMillis()))
         val answered = q.copy(answer = text, skipped = isSkip(text))
         app.echomind.telemetry.Usage.count("quick_question", mapOf("kind" to if (q.kind == "who") "who" else "task", "stage" to if (answered.skipped) "skipped" else "answered"))
         return finish("quick", System.currentTimeMillis(), listOf(answered))
+    }
+
+    companion object {
+        /** After three unanswered questions in a row: one a week, until one is answered. */
+        fun mayAskQuick(ignoredInARow: Int, sinceLastMs: Long) = ignoredInARow < 3 || sinceLastMs >= 7 * 86_400_000L
     }
 }

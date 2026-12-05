@@ -157,9 +157,10 @@ class Graph(val app: Application) {
     }
     val capture = CaptureController(app, db, settings, scope, { brain }) { sounds }
     val travel: Travel = Travel(app, settings,
-        onStart = { keepRecording -> if (!keepRecording) capture.stop(); localLlm.release(); aiProcess.release(); brain.poke() },
+        onStart = { keepRecording -> if (!keepRecording) capture.stop(from = "travel"); localLlm.release(); aiProcess.release(); brain.poke() },
         onStop = { wasListening ->
             if (wasListening) capture.start()
+            WatchdogWorker.schedule(app, relaxed = false)
             brain.poke()
             val waiting = db.audio().pendingCount().first()
             notifier.travelBack(if (waiting > 0) "$waiting recording${if (waiting == 1) "" else "s"} from your trip will be read as usual, then tonight's review catches up." else if (wasListening) "EchoMind is listening again." else "EchoMind is back to normal. Listening is off — turn it on from Today.")
@@ -186,6 +187,7 @@ class App : Application() {
         super.onCreate()
         // The ":ai" process only hosts the on-device model (AiProcessService): nothing else starts there.
         if (android.os.Build.VERSION.SDK_INT >= 28 && getProcessName() != packageName) return
+        app.echomind.capture.ListenLog.init(this)
         graph = Graph(this)
         val g = graph
         g.notifier.ensureChannels()
@@ -198,6 +200,7 @@ class App : Application() {
             reindexSearch(g)
             runCatching { g.tasks.acceptWaiting() }
             runCatching { cleanJunk(g) }
+            runCatching { cleanOtherThings(g) }
             runCatching { fixPeople(g) }
             runCatching { retryStuck(g) }
             runCatching { g.travel.showOngoing(); g.travel.checkPlans() }
@@ -214,10 +217,8 @@ class App : Application() {
             PeriodicWorkRequestBuilder<UsageWorker>(6, TimeUnit.HOURS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build()).build(),
         )
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
-            "watchdog", ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<WatchdogWorker>(15, TimeUnit.MINUTES).setConstraints(Constraints.NONE).build(),
-        )
+        // 15 minutes, or hourly while EchoMind rests (the worker re-times itself after each run).
+        WatchdogWorker.schedule(this, relaxed = getSharedPreferences("watchdog", MODE_PRIVATE).getLong("every", 15) == 60L)
     }
 
     /** Search keys follow the transliteration: when it improves, older lines are re-keyed once. */
@@ -228,6 +229,13 @@ class App : Application() {
         for (f in g.db.memory().activeFacts()) if (app.echomind.brain.Memory.isJunkName(f.subject)) g.db.memory().deleteFact(f.id)
         for (t in g.db.tasks().live()) if (t.dueText?.trim()?.lowercase()?.trimEnd('.') in app.echomind.brain.Tasks.PLACEHOLDERS) g.db.tasks().update(t.copy(dueText = null))
         g.db.memory().putKv(app.echomind.data.Kv("junkClean", "1", System.currentTimeMillis()))
+    }
+
+    /** Once: "things" that fit no kind and came up a single time were ordinary words (half of everything saved). */
+    private suspend fun cleanOtherThings(g: Graph) {
+        if (g.db.memory().kv("otherThingsClean") == "1") return
+        for (e in g.db.memory().allEntities()) if (e.kind == "other" && e.mentions <= 1 && !e.pinned) { g.db.mentions().deleteFor(e.id); g.db.memory().deleteEntity(e.id) }
+        g.db.memory().putKv(app.echomind.data.Kv("otherThingsClean", "1", System.currentTimeMillis()))
     }
 
     /** Once: conversations that hit the retry limit because the app crashed (not their fault) get one fresh try. */

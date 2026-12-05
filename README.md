@@ -108,6 +108,7 @@ Which language you speak, and for how long: **Hindi** (Devanagari or Hindi typed
 ### Things you talked about
 Places, movies, shows, books, music, tech and tools, products, companies, food, events and games are noted from your conversations, so you can find "that series Rahul suggested" later. Every mention keeps the exact words, who said them and when.
 - **Grounded:** a name is kept only if it really is on the line it cites, in either script. Names are matched across spellings and scripts, so "Panchayat", "Panchayath" and "पंचायत" are one thing, and so are "Koramangala" and "Kormangala".
+- **No ordinary words:** something that fits none of these kinds ("bus", "seat") is not kept.
 - **Status:** each thing can be marked want to watch, read or visit, recommended, done, liked or didn't like. This is taken from what was said, and you can change it.
 - **Where to find them:**
   - the **Things** page, with search, kinds and a "to watch / try" filter;
@@ -131,11 +132,16 @@ Which lines are yours is decided per voice, not per line. All lines in a convers
 - **Silent days stay silent at night.** If nothing was said that day, there is no overnight review, no journal, no recap notification and no nightly extras, and the model never loads.
 - **Less work at night.** Conversations where you barely spoke, background chatter and TV are not coached.
 - **Clear when listening stops.** If Android stops listening, the prompt says since when.
+- **Listening never stays off unnoticed.** After a day off you get a reminder with a Start button, then every few days, then weekly (Settings → Notifications turns it off). Travel mode you switched on yourself asks "Still travelling?" after three days, and notices when you're home.
+- **Stop has a way back.** Stop from the notification or a widget leaves a "Listening is off · Start listening" note in the shade.
+- **Listening history.** Phone health lists why listening started and stopped (your tap, the widget, travel mode, or Android), kept on the phone only.
+- **Resting means resting.** In travel mode, or with listening and location features off, the background check runs hourly instead of every 15 minutes.
+- **Nothing written from nothing.** No new day plan when nothing was said or changed for three days. A quick question is asked on two days at most, never about something due days ago, and after three unanswered ones they drop to one a week.
 
 ### Tasks and notes you can trust
 - **Every task found in conversation is checked against the words that were said.**
   - A clear commitment or request ("kal bhej dunga", "remind me", "करना है", "I'll send it") goes straight onto your list.
-  - Unclear ones wait in Suggestions.
+  - Unclear ones wait in Suggestions, and stay there until you decide, whatever the Review setting.
   - Chat is dropped: a two-word quote, "Eat dinner", or a title the quote doesn't back up.
 - **Notes** never take lines about the recording ("Conversation occurred at…"), line numbers or half-sentences. Short fragments of overheard chat don't change notes.
 - **Background chatter** is recognised as such. It gets a plain one-line description and no task, fact or name passes.

@@ -62,3 +62,38 @@ class ReadAloudTest {
         org.junit.Assert.assertFalse(app.echomind.surfaces.ReadAloudActivity.isBareLink("read https://example.com"))
     }
 }
+
+class ListeningTest {
+    @org.junit.Test fun listenLogLinesRoundTrip() {
+        val e = app.echomind.capture.ListenLog.parse("1700000000000|stop|from=notification mic=true")!!
+        org.junit.Assert.assertEquals("stop", e.event)
+        org.junit.Assert.assertEquals("Stopped from the notification", app.echomind.capture.ListenLog.label(e))
+        org.junit.Assert.assertNull(app.echomind.capture.ListenLog.parse("garbage"))
+        org.junit.Assert.assertEquals("Stopped by travel mode", app.echomind.capture.ListenLog.label(app.echomind.capture.ListenLog.Entry(1, "stop", "from=travel mic=false")))
+    }
+
+    @org.junit.Test fun offReminderBacksOff() {
+        val gap = app.echomind.work.WatchdogWorker::offReminderGapDays
+        org.junit.Assert.assertEquals(1, gap(1)); org.junit.Assert.assertEquals(1, gap(3))
+        org.junit.Assert.assertEquals(3, gap(4)); org.junit.Assert.assertEquals(3, gap(14))
+        org.junit.Assert.assertEquals(7, gap(19))
+    }
+
+    @org.junit.Test fun watchdogRestsOnlyWhenNothingToWatch() {
+        val s = app.echomind.core.Settings()
+        val relaxed = app.echomind.work.WatchdogWorker::relaxed
+        org.junit.Assert.assertTrue(relaxed(s.copy(travel = true, travelProfile = "rest"), false))
+        org.junit.Assert.assertFalse(relaxed(s.copy(travel = true, travelProfile = "rest"), true))
+        org.junit.Assert.assertFalse(relaxed(s.copy(travel = true, travelProfile = "places"), false))
+        org.junit.Assert.assertFalse(relaxed(s.copy(captureWanted = true), false))
+        org.junit.Assert.assertFalse(relaxed(s.copy(travelAuto = true), false))
+        org.junit.Assert.assertTrue(relaxed(s, false))
+    }
+
+    @org.junit.Test fun unansweredQuestionsStopComing() {
+        val may = app.echomind.brain.CheckIns::mayAskQuick
+        org.junit.Assert.assertTrue(may(0, 0)); org.junit.Assert.assertTrue(may(2, 3_600_000L))
+        org.junit.Assert.assertFalse(may(3, 2 * 86_400_000L))
+        org.junit.Assert.assertTrue(may(5, 8 * 86_400_000L))
+    }
+}

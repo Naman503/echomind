@@ -38,12 +38,14 @@ class WatchdogWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     " Not listening since ${app.echomind.ui.Fmt.dayTime(beat)}" + when { h >= 48 -> " — about ${h / 24} days."; h >= 2 -> " — about $h hours."; else -> "." }
                 } else ""
                 g.notifier.resumePrompt("Android stopped listening in the background.$since")
+                app.echomind.capture.ListenLog.add("prompt", since.trim())
             }
         }
+        runCatching { remindIfOff(g, s) }
         // Travel: planned trips and, about every 30 minutes, whether you're away.
         if (System.currentTimeMillis() - lastTravelCheck >= 25 * 60_000L) { lastTravelCheck = System.currentTimeMillis(); runCatching { g.travel.check() } }
         runCatching { g.places.maybeRecord() }
-        if (g.settings.value.travel) { g.travel.showOngoing(); if (!g.brain.hasWork()) return Result.success() }
+        if (g.settings.value.travel) { g.travel.showOngoing(); if (!g.brain.hasWork()) { reschedule(g); return Result.success() } }
         runCatching { g.calls.scan() }
         runCatching { g.nudges.check() }
         runCatching { g.recordings.sweep() }
@@ -54,7 +56,61 @@ class WatchdogWorker(context: Context, params: WorkerParameters) : CoroutineWork
         // already running is kept, never replaced.
         val night = java.time.LocalTime.now().let { it.hour * 60 + it.minute }.let { it >= g.settings.value.nightReviewAt || it < 7 * 60 }
         if (!CaptureService.running && g.brain.hasWork()) ProcessWorker.enqueue(applicationContext, now = night, replace = false)
+        reschedule(g)
         return Result.success()
+    }
+
+    private suspend fun reschedule(g: app.echomind.Graph) = runCatching { schedule(applicationContext, relaxed(g.settings.value, g.brain.hasWork())) }
+
+    /**
+     * Listening that is off never says so by itself, and weeks can pass. Once a day at most
+     * (then every few days, then weekly), in the daytime: a reminder with a way back.
+     * The same for travel mode you switched on yourself and may have forgotten.
+     */
+    private suspend fun remindIfOff(g: app.echomind.Graph, s: app.echomind.core.Settings) {
+        if (!s.onboarded || !s.remindWhenOff) return
+        val now = System.currentTimeMillis()
+        val minute = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
+        if (minute < maxOf(s.morningBriefAt, 7 * 60) || minute > 21 * 60 || s.inQuietHours(minute)) return
+        suspend fun due(key: String, days: Int): Boolean {
+            val last = g.db.memory().kv(key)?.toLongOrNull() ?: 0
+            if (now - last < offReminderGapDays(days) * 86_400_000L - 2 * 3_600_000L) return false
+            g.db.memory().putKv(app.echomind.data.Kv(key, now.toString(), now))
+            return true
+        }
+        if (s.travel) {
+            val days = ((now - s.travelSince) / 86_400_000L).toInt()
+            if (s.travelReason == "manual" && days >= 3 && due("travelReminder:last", days)) g.notifier.travelStill(days)
+            return
+        }
+        // Wanted but stopped by Android: the resume prompt above covers it. Paused: your choice, with an end.
+        if (s.captureWanted) return
+        val since = g.db.audio().lastMicAt() ?: return
+        val days = ((now - since) / 86_400_000L).toInt()
+        if (days < 1 || !due("offReminder:last", days)) return
+        g.notifier.offReminder(days, app.echomind.ui.Fmt.dayTime(since))
+        app.echomind.capture.ListenLog.add("reminder", "off $days days")
+    }
+
+    companion object {
+        /** Days between reminders: daily at first, then every third day, then weekly. */
+        fun offReminderGapDays(daysOff: Int) = when { daysOff <= 3 -> 1; daysOff <= 14 -> 3; else -> 7 }
+
+        /** Nothing to watch closely: resting in travel mode, or listening off with no location features — and no work waiting. */
+        fun relaxed(s: app.echomind.core.Settings, hasWork: Boolean) = !hasWork &&
+            (if (s.travel) s.travelProfile == "rest" && !s.travelRecords else !s.captureWanted && !s.travelAuto && !s.locationHistory)
+
+        /** Every 15 minutes while there is something to watch; hourly while EchoMind rests. */
+        fun schedule(context: Context, relaxed: Boolean) {
+            val prefs = context.getSharedPreferences("watchdog", Context.MODE_PRIVATE)
+            val minutes = if (relaxed) 60L else 15L
+            val same = prefs.getLong("every", 0) == minutes
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+                "watchdog", if (same) androidx.work.ExistingPeriodicWorkPolicy.KEEP else androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+                androidx.work.PeriodicWorkRequestBuilder<WatchdogWorker>(minutes, java.util.concurrent.TimeUnit.MINUTES).setConstraints(Constraints.NONE).build(),
+            )
+            if (!same) prefs.edit().putLong("every", minutes).apply()
+        }
     }
 }
 

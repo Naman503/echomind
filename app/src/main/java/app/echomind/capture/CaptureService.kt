@@ -92,16 +92,20 @@ class CaptureService : Service() {
         val wantsMic = action in setOf(ACTION_START, ACTION_RESUME, ACTION_PAUSE, ACTION_NOTE) || (action == ACTION_REMIC && Recorder.isRunning()) || (action == ACTION_RESTART && g.settings.value.captureWanted)
         // Anonymous usage: which listening control was used (notification, widget, tile or app alike).
         val actionName = when (action) { ACTION_START -> "start"; ACTION_RESTART -> "restart"; ACTION_STOP -> "stop"; ACTION_PAUSE -> "pause"; ACTION_RESUME -> "resume"; ACTION_NOTE -> "note"; ACTION_PROCESS -> "process_now"; else -> "other" }
+        val from = intent?.getStringExtra(EXTRA_FROM) ?: if (intent == null) "android" else "app"
         if (!enterForeground(wantMic = wantsMic || micGranted)) {
+            ListenLog.add("refused", "action=$actionName from=$from")
             app.echomind.telemetry.Usage.count("listening_action", mapOf("action" to actionName, "ok" to false))
             if (action == ACTION_RESTART) g.notifier.resumePrompt("Android stopped EchoMind in the background.")
             stopSelf()
             return START_NOT_STICKY
         }
         app.echomind.telemetry.Usage.count("listening_action", mapOf("action" to actionName, "ok" to true, "mic" to micGranted))
+        if (actionName != "other") ListenLog.add(actionName, "from=$from mic=$micGranted")
         when (action) {
             ACTION_START, ACTION_RESUME -> scope.launch {
                 g.notifier.clearResumePrompt()
+                app.echomind.work.WatchdogWorker.schedule(this@CaptureService, relaxed = false)
                 cancelResumeAlarm()
                 g.settings.update { it.copy(captureWanted = true, pausedUntil = 0) }
                 startRecording()
@@ -132,6 +136,8 @@ class CaptureService : Service() {
                 // before deciding there is nothing left to do.
                 g.capture.flushWindows()
                 g.brain.poke()
+                // One tap outside the app turned everything off: leave a way back in the shade.
+                if (from == "notification" || from == "widget") g.notifier.stoppedPrompt()
                 idleOrStop()
             }
         }
@@ -174,11 +180,13 @@ class CaptureService : Service() {
             val ok = Recorder.start(this, g.capture.windowsDir, s.windowMinutes * 60_000L, s.inputDeviceId,
                 source = MicTest.sourceFor(s.micMode), boost = s.boostQuietSpeech, gainMaxDb = RoomGain.maxFor(s.roomGain))
             if (!ok) {
+                ListenLog.add("mic_failed")
                 g.notifier.attention("Microphone unavailable", "EchoMind couldn't open the microphone. Another app may be using it, or the permission was removed.", "settings")
                 publish(CaptureController.Mode.OFF)
                 return
             }
         }
+        if (!recording) ListenLog.add("listening", Recorder.state.value.device)
         recording = true
         micGuard.start()
         closeGap()
@@ -285,7 +293,7 @@ class CaptureService : Service() {
             when {
                 recording && quietNow() -> { stopRecording("quiet"); publish(CaptureController.Mode.QUIET); scheduleResumeAlarm(quietEnd()) }
                 // The recorder thread ended on its own (audio server died, device removed).
-                recording && !Recorder.isRunning() -> { recording = false; startRecording() }
+                recording && !Recorder.isRunning() -> { ListenLog.add("recorder_died"); recording = false; startRecording() }
                 !recording && micGranted && s.captureWanted && !s.isPaused() && !quietNow() -> startRecording()
             }
             if (!recording && !s.captureWanted && !g.brain.hasWork() && g.brain.state.value.phase == Brain.Phase.IDLE) {
@@ -434,6 +442,7 @@ class CaptureService : Service() {
     /** Android 15: the daily media-processing allowance is used up (never applies while listening). */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "foreground time limit reached for type $fgsType")
+        ListenLog.add("timeout", "type=$fgsType recording=$recording")
         if (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE == 0) stopSelf()
     }
 
@@ -443,6 +452,12 @@ class CaptureService : Service() {
         micGuard.stop()
         if (Recorder.isRunning()) Recorder.stop()
         if (recording) openGap("stopped")
+        // Ended while it should be listening (Android stopped the service): say so now, not at the next check.
+        val s = g.settings.value
+        if (recording && s.captureWanted && !s.isPaused() && !s.travel) {
+            ListenLog.add("destroyed", "recording=true wanted=true")
+            g.notifier.resumePrompt("Android stopped listening in the background.")
+        }
         contentResolver.unregisterContentObserver(callObserver)
         wakeLock?.let { if (it.isHeld) it.release() }
         g.capture.publish(CaptureController.State())
@@ -457,6 +472,8 @@ class CaptureService : Service() {
         const val ACTION_REMIC = "app.echomind.REMIC"
         const val ACTION_REPOST = "app.echomind.REPOST"
         const val ACTION_STOP = "app.echomind.STOP"
+        /** Where a listening action came from: "notification", "widget", "travel" or (default) "app". */
+        const val EXTRA_FROM = "from"
         const val ACTION_PAUSE = "app.echomind.PAUSE"
         const val ACTION_RESUME = "app.echomind.RESUME"
         const val ACTION_NOTE = "app.echomind.NOTE"

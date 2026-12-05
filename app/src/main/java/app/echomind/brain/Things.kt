@@ -132,6 +132,8 @@ class Things(private val db: Db, private val settings: SettingsStore, private va
             val name = t.s("name").trim('.', ',', '"', '\'').takeIf { it.length in 2..60 && !Memory.isJunkName(it) } ?: continue
             val kind = kindOf(t.s("kind"))
             val u = t.i("line")?.let { utts.getOrNull(it - 1) } ?: continue
+            // What fits no shelf is almost always an ordinary word ("bus", "seat", "yaar"): only kept if it's already known.
+            if (kind == "other" && match(name, kind, db.memory().allEntities().filter { it.kind == "other" }) == null) continue
             val quote = t.s("quote").ifBlank { u.text }.take(240)
             val intent = t.s("intent").ifBlank { "none" }
             val all = db.memory().allEntities().filter { it.kind != "person" && it.kind != "project" && it.kind != "topic" }

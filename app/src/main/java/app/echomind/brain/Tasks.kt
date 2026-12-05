@@ -95,15 +95,19 @@ class Tasks(private val db: Db, private val settings: SettingsStore, private val
      * Nothing is deleted. Returns how many moved.
      */
     suspend fun recheckOld(): Int {
-        if (db.memory().kv("tasksRechecked") != null) return 0
+        // "2": the first pass was undone at the next start (acceptWaiting put everything back on the list).
+        if (db.memory().kv("tasksRechecked2") != null) return 0
         var moved = 0
+        val now = System.currentTimeMillis()
         for (t in db.tasks().live().filter { it.status == "open" && it.origin == "ai" }) {
             if (strength(t.title, t.quote, t.owner, t.remindAt != null, false) == Strength.STRONG) continue
+            // A reminder still to come was set or kept on purpose.
+            if (t.remindAt != null && t.remindAt > now) continue
             reminders.cancel(t.id)
             db.tasks().update(t.copy(status = "suggested", remindAt = null, updatedAt = System.currentTimeMillis()))
             moved++
         }
-        db.memory().putKv(app.echomind.data.Kv("tasksRechecked", "$moved", System.currentTimeMillis()))
+        db.memory().putKv(app.echomind.data.Kv("tasksRechecked2", "$moved", System.currentTimeMillis()))
         return moved
     }
 
@@ -125,11 +129,15 @@ class Tasks(private val db: Db, private val settings: SettingsStore, private val
         return merged
     }
 
-    /** With Review off, anything still waiting from before goes onto the list (once). */
+    /**
+     * With Review off, clear commitments still waiting from before go onto the list.
+     * Unclear ones stay in Suggestions: they wait there on purpose, whatever the Review setting.
+     */
     suspend fun acceptWaiting(force: Boolean = false) {
         if (!force && settings.value.reviewAiTasks) return
         val onList = db.tasks().live().filter { it.status == "open" }.map { it.title }
         for (t in db.tasks().observeByStatus("suggested").first()) {
+            if (t.origin == "ai" && strength(t.title, t.quote, t.owner, t.remindAt != null, false) != Strength.STRONG) continue
             if (onList.any { sameTask(it, t.title) }) dismiss(t, "Already on the list", auto = true) else accept(t, auto = true)
         }
     }
