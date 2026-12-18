@@ -136,6 +136,9 @@ Which lines are yours is decided per voice, not per line. All lines in a convers
 - **Stop has a way back.** Stop from the notification or a widget leaves a "Listening is off · Start listening" note in the shade.
 - **Listening history.** Phone health lists why listening started and stopped (your tap, the widget, travel mode, or Android), kept on the phone only.
 - **Resting means resting.** In travel mode, or with listening and location features off, the background check runs hourly instead of every 15 minutes.
+- **Summaries say it plainly.** "It sounds like…", "it seems…" and "it's unclear what…" are taken out; older summaries are cleaned once.
+- **A second listen for empty speech.** A voiced stretch of 6 s or more that came back with no words is tried again, once per language.
+- **Today says how long it's been off.** "Off for 12 days · nothing since Tue 17 Nov is in your diary", and in travel mode an "I'm back" button.
 - **Nothing written from nothing.** No new day plan when nothing was said or changed for three days. A quick question is asked on two days at most, never about something due days ago, and after three unanswered ones they drop to one a week.
 
 ### Tasks and notes you can trust

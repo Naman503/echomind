@@ -97,3 +97,23 @@ class ListeningTest {
         org.junit.Assert.assertTrue(may(5, 8 * 86_400_000L))
     }
 }
+
+class PlainSummaryTest {
+    private fun p(s: String) = app.echomind.brain.Plain.summary(s)
+    @org.junit.Test fun dropsHedgingOpeners() {
+        org.junit.Assert.assertEquals("You and Rahul planned Sunday lunch.", p("It sounds like you and Rahul planned Sunday lunch."))
+        org.junit.Assert.assertEquals("Priya will send the invoice tomorrow.", p("It seems that Priya will send the invoice tomorrow."))
+    }
+    @org.junit.Test fun dropsEmptySentences() {
+        org.junit.Assert.assertEquals("You agreed to call the plumber.", p("You agreed to call the plumber. It's unclear what else was discussed."))
+        org.junit.Assert.assertEquals("You talked about the bus fare.", p("You talked about the bus fare. The transcript is hard to follow."))
+    }
+    @org.junit.Test fun keepsSomethingWhenAllIsHedging() {
+        org.junit.Assert.assertEquals("A brief, casual exchange.", p("It sounds like a brief, casual exchange."))
+        org.junit.Assert.assertEquals("", p(""))
+    }
+    @org.junit.Test fun leavesPlainTextAlone() {
+        val s = "Mom asked you to bring milk. You said you'd be home by eight."
+        org.junit.Assert.assertEquals(s, p(s))
+    }
+}

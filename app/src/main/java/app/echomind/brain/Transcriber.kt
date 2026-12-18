@@ -152,6 +152,17 @@ class Transcriber(
                     fail(item, e); return false
                 }
             }
+            // A long voiced piece with no words at all: with two languages allowed, the recogniser sometimes
+            // gives up on mixed speech in noise. One more try per language, on that piece only.
+            val lines2 = if (lines.isEmpty() && engineId == "android" && langs.size > 1 && piece.endMs - piece.startMs >= RETRY_MIN_MS) {
+                var got: List<SpokenLine> = emptyList()
+                for (l in langs.take(2)) {
+                    got = runCatching { engine.transcribe(req.copy(languages = listOf(l))) }.getOrDefault(emptyList())
+                    if (got.isNotEmpty()) break
+                }
+                app.echomind.telemetry.Usage.count("transcribe_retry", mapOf("found" to got.isNotEmpty()))
+                got
+            } else lines
             val workMs = System.currentTimeMillis() - began
             governor.workDone(workMs)
             val pieceMs = piece.endMs - piece.startMs
@@ -161,7 +172,7 @@ class Transcriber(
             }
 
             val rows = ArrayList<Utterance>()
-            for (l in lines) {
+            for (l in lines2) {
                 val text = l.text.trim()
                 if (text.isEmpty() || text.equals(lastText, ignoreCase = true)) continue
                 lastText = text
@@ -265,5 +276,7 @@ class Transcriber(
     companion object {
         private const val TAG = "EchoTranscriber"
         private val LOCAL = setOf("android", "sherpa")
+        /** Voiced pieces shorter than this are often a cough or a door: not worth a second pass. */
+        private const val RETRY_MIN_MS = 6_000L
     }
 }

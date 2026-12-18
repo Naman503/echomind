@@ -108,6 +108,7 @@ class Enricher(
                 m.strings("key_points").takeIf { it.isNotEmpty() }?.let { keyPoints = it }
             }.onFailure { Log.w(TAG, "merge failed", it) }
         }
+        summary = Plain.summary(summary)
         val media = outputs.count { it.bool("is_media") == true } * 2 > outputs.size
         // Every part was background chatter: kept as "chatter", left out of the diary and the night's coaching.
         val chatter = outputs.isNotEmpty() && outputs.all { it.str("signal") == "noise" }

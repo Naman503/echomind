@@ -201,6 +201,7 @@ class App : Application() {
             runCatching { g.tasks.acceptWaiting() }
             runCatching { cleanJunk(g) }
             runCatching { cleanOtherThings(g) }
+            runCatching { plainSummaries(g) }
             runCatching { fixPeople(g) }
             runCatching { retryStuck(g) }
             runCatching { g.travel.showOngoing(); g.travel.checkPlans() }
@@ -229,6 +230,16 @@ class App : Application() {
         for (f in g.db.memory().activeFacts()) if (app.echomind.brain.Memory.isJunkName(f.subject)) g.db.memory().deleteFact(f.id)
         for (t in g.db.tasks().live()) if (t.dueText?.trim()?.lowercase()?.trimEnd('.') in app.echomind.brain.Tasks.PLACEHOLDERS) g.db.tasks().update(t.copy(dueText = null))
         g.db.memory().putKv(app.echomind.data.Kv("junkClean", "1", System.currentTimeMillis()))
+    }
+
+    /** Once: summaries written before Plain existed lose their hedging ("It sounds like…"). */
+    private suspend fun plainSummaries(g: Graph) {
+        if (g.db.memory().kv("plainSummaries") == "1") return
+        for (c in g.db.conversations().inRangeOnce(0, Long.MAX_VALUE)) {
+            val p = app.echomind.brain.Plain.summary(c.summary)
+            if (c.summary != null && p != c.summary) g.db.conversations().update(c.copy(summary = p))
+        }
+        g.db.memory().putKv(app.echomind.data.Kv("plainSummaries", "1", System.currentTimeMillis()))
     }
 
     /** Once: "things" that fit no kind and came up a single time were ordinary words (half of everything saved). */

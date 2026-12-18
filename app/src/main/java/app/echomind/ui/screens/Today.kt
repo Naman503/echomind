@@ -327,7 +327,15 @@ private fun ListeningCard() {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { visible = true }
 
     val listening = st.mode == Mode.LISTENING
-    val (title, detail, color) = when (st.mode) {
+    // How long it has been off: "Off since Tue 17 Nov" says more than "Not listening".
+    val lastMic by produceState<Long?>(null, st.mode) { value = if (st.mode == Mode.OFF) g.db.audio().lastMicAt() else null }
+    val offFor = lastMic?.let { System.currentTimeMillis() - it }?.takeIf { it > 3 * 3_600_000L }
+    val (title, detail, color) = when {
+        st.mode == Mode.OFF && s.travel -> Triple("Travel mode", "EchoMind is resting${if (s.travelSince > 0) " since ${Fmt.day(s.travelSince)}" else ""}. Reminders still ring.", MaterialTheme.colorScheme.outline)
+        st.mode == Mode.OFF && !s.captureWanted && offFor != null -> Triple(
+            if (offFor >= 2 * 86_400_000L) "Off for ${offFor / 86_400_000L} days" else "Not listening",
+            "Nothing since ${Fmt.dayTime(lastMic!!)} is in your diary, tasks or search", MaterialTheme.colorScheme.outline)
+        else -> when (st.mode) {
         Mode.LISTENING -> Triple("Listening", st.device.ifBlank { "Phone microphone" }, sem.recording)
         Mode.BLOCKED_CALL -> Triple("On a call", "Your call recording will be added afterwards", sem.warning)
         Mode.BLOCKED_APP -> Triple("Mic in use by another app", "Listening resumes when it's free", sem.warning)
@@ -335,6 +343,7 @@ private fun ListeningCard() {
         Mode.QUIET -> Triple("Quiet hours", "Not listening while you sleep", MaterialTheme.colorScheme.outline)
         Mode.PROCESSING -> Triple("Not listening", "Finishing what was recorded", MaterialTheme.colorScheme.outline)
         Mode.OFF -> Triple(if (s.captureWanted) "Not listening right now" else "Not listening", if (s.captureWanted) "Tap Resume to start again" else "Your day isn't being captured", MaterialTheme.colorScheme.outline)
+        }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r[Manifest.permission.RECORD_AUDIO] == true) g.capture.start()
@@ -377,6 +386,10 @@ private fun ListeningCard() {
                     }
                 }
                 Mode.PAUSED -> Button(onClick = { g.capture.resume() }) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Resume") }
+                Mode.OFF, Mode.PROCESSING -> if (s.travel) Button(onClick = { scope.launch { g.travel.disable() } }) { Text("I'm back") } else Button(onClick = {
+                    if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) g.capture.start()
+                    else micPermission.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
+                }) { Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(6.dp)); Text(if (s.captureWanted) "Resume listening" else "Start listening") }
                 else -> Button(onClick = {
                     if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) g.capture.start()
                     else micPermission.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
