@@ -112,6 +112,17 @@ class PlainSummaryTest {
         org.junit.Assert.assertEquals("A brief, casual exchange.", p("It sounds like a brief, casual exchange."))
         org.junit.Assert.assertEquals("", p(""))
     }
+    @org.junit.Test fun dropsTheFrame() {
+        org.junit.Assert.assertEquals("Talk of the GST login and app settings.", p("The conversation covered the GST login and app settings."))
+        org.junit.Assert.assertEquals("Someone confirmed a number and you shared a payment update.", p("A brief, casual exchange happened where someone confirmed a number and the owner shared a payment update."))
+        org.junit.Assert.assertEquals("You were joking about deleting the build.", p("The owner was joking about deleting the build."))
+        org.junit.Assert.assertEquals("Talk of a recent trip.", p("The conversation revolved around a recent trip."))
+        org.junit.Assert.assertEquals("Started with you mentioning a trek.", p("The conversation started with the owner mentioning a trek."))
+    }
+    @org.junit.Test fun diaryDropsTheAirFelt() {
+        val t = "Khatm bhai and Yashwant were there. The air in the room felt thick with all the things to fix. We fixed the login by six."
+        org.junit.Assert.assertEquals("Khatm bhai and Yashwant were there. We fixed the login by six.", app.echomind.brain.Journal.dropStock(t))
+    }
     @org.junit.Test fun leavesPlainTextAlone() {
         val s = "Mom asked you to bring milk. You said you'd be home by eight."
         org.junit.Assert.assertEquals(s, p(s))

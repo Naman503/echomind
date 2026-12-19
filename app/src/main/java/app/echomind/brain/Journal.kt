@@ -198,7 +198,7 @@ class Journal(private val db: Db, private val ai: Ai, private val settings: Sett
     companion object {
         /** Stock phrases a small model reaches for when it has nothing real to say. */
         private val stock = Regex(
-            "(?i)\\b(the air (felt|was|seemed|itself)|tapestry|symphony|testament to|slow-motion|film reel|bled into|bruised|fabric of|tangle of|currents? of|whirlwind of|" +
+            "(?i)\\b(the air\\b[^.!?]{0,24}\\b(felt|was|is|seemed|hung|thickened|turned|itself)|hanging in the air|in the air of|(quiet|steady|low) hum|tapestry|symphony|testament to|slow-motion|film reel|bled into|bruised|fabric of|tangle of|currents? of|whirlwind of|" +
                 "the (light|sky) (outside|was|had)|mountains? will call|tomorrow will (bring|hold)|a collection of small|interlocking pieces)",
         )
 

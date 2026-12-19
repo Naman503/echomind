@@ -162,7 +162,8 @@ class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val g = App.graph
         val s = g.settings.awaitLoaded()
         val today = LocalDate.now()
-        if (s.travel) return Result.success()
+        // Suggestions nobody reviewed still expire on a trip (they'd greet you as "21 things to review").
+        if (s.travel) { if (inputData.getString("kind") != "morning") g.tasks.expireOld(); return Result.success() }
         if (inputData.getString("kind") == "morning") {
             if (s.autoPlans) runCatching { g.plans.morning() }
             if (!s.notifyMorning) return Result.success()

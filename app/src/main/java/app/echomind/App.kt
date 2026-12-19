@@ -234,12 +234,17 @@ class App : Application() {
 
     /** Once: summaries written before Plain existed lose their hedging ("It sounds like…"). */
     private suspend fun plainSummaries(g: Graph) {
-        if (g.db.memory().kv("plainSummaries") == "1") return
+        // "2": also the frame ("The conversation covered…", "the owner") and stock phrases in older diary pages.
+        if (g.db.memory().kv("plainSummaries4") == "1") return
         for (c in g.db.conversations().inRangeOnce(0, Long.MAX_VALUE)) {
             val p = app.echomind.brain.Plain.summary(c.summary)
             if (c.summary != null && p != c.summary) g.db.conversations().update(c.copy(summary = p))
         }
-        g.db.memory().putKv(app.echomind.data.Kv("plainSummaries", "1", System.currentTimeMillis()))
+        for (d in g.db.days().since("0000")) {
+            val clean = d.diary?.let { app.echomind.brain.Journal.dropStock(it) }
+            if (clean != null && clean != d.diary) g.db.days().upsert(d.copy(diary = clean))
+        }
+        g.db.memory().putKv(app.echomind.data.Kv("plainSummaries4", "1", System.currentTimeMillis()))
     }
 
     /** Once: "things" that fit no kind and came up a single time were ordinary words (half of everything saved). */

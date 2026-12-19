@@ -154,7 +154,7 @@ fun TodayScreen() {
                     Spacer(Modifier.width(Sp.m))
                     Column(Modifier.weight(1f)) {
                         Text("Travel mode is on", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-                        Text("Resting since ${Fmt.dayTime(s.travelSince)}${when { s.travelRecords -> " · recording for later"; s.travelProfile == "places" -> " · noting places"; else -> "" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Text("Resting since ${Fmt.dayTime(s.travelSince)}${((System.currentTimeMillis() - s.travelSince) / 86_400_000L).takeIf { it >= 2 }?.let { " · $it days" } ?: ""}${when { s.travelRecords -> " · recording for later"; s.travelProfile == "places" -> " · noting places"; else -> "" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
                     }
                     androidx.compose.material3.Button(onClick = { g.scope.launch { g.travel.disable() } }) { Text("I'm back") }
                 }
@@ -166,7 +166,8 @@ fun TodayScreen() {
         item(key = "top") {
             Column(verticalArrangement = Arrangement.spacedBy(Sp.m)) {
                 if (on("quick")) QuickActions()
-                ListeningCard()
+                // In travel mode the banner above says it all (and has I'm back); unless it still records.
+                if (!s.travel || s.travelRecords) ListeningCard()
                 if (on("status")) { app.echomind.ui.screens.StatusCard(); SetupHealth(); WorkCard() }
                 // The one main card changes with the time of day: last night's diary in the morning
                 // and late evening, today's focus during the day.
@@ -331,7 +332,6 @@ private fun ListeningCard() {
     val lastMic by produceState<Long?>(null, st.mode) { value = if (st.mode == Mode.OFF) g.db.audio().lastMicAt() else null }
     val offFor = lastMic?.let { System.currentTimeMillis() - it }?.takeIf { it > 3 * 3_600_000L }
     val (title, detail, color) = when {
-        st.mode == Mode.OFF && s.travel -> Triple("Travel mode", "EchoMind is resting${if (s.travelSince > 0) " since ${Fmt.day(s.travelSince)}" else ""}. Reminders still ring.", MaterialTheme.colorScheme.outline)
         st.mode == Mode.OFF && !s.captureWanted && offFor != null -> Triple(
             if (offFor >= 2 * 86_400_000L) "Off for ${offFor / 86_400_000L} days" else "Not listening",
             "Nothing since ${Fmt.dayTime(lastMic!!)} is in your diary, tasks or search", MaterialTheme.colorScheme.outline)
@@ -386,7 +386,7 @@ private fun ListeningCard() {
                     }
                 }
                 Mode.PAUSED -> Button(onClick = { g.capture.resume() }) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Resume") }
-                Mode.OFF, Mode.PROCESSING -> if (s.travel) Button(onClick = { scope.launch { g.travel.disable() } }) { Text("I'm back") } else Button(onClick = {
+                Mode.OFF, Mode.PROCESSING -> Button(onClick = {
                     if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) g.capture.start()
                     else micPermission.launch(arrayOf(Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS))
                 }) { Icon(Icons.Rounded.Mic, null); Spacer(Modifier.width(6.dp)); Text(if (s.captureWanted) "Resume listening" else "Start listening") }
