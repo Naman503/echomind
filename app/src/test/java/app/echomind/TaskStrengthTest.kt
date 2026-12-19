@@ -114,14 +114,35 @@ class PlainSummaryTest {
     }
     @org.junit.Test fun dropsTheFrame() {
         org.junit.Assert.assertEquals("Talk of the GST login and app settings.", p("The conversation covered the GST login and app settings."))
-        org.junit.Assert.assertEquals("Someone confirmed a number and you shared a payment update.", p("A brief, casual exchange happened where someone confirmed a number and the owner shared a payment update."))
+        org.junit.Assert.assertEquals("Someone confirmed a number and the owner shared a payment update.", p("A brief, casual exchange happened where someone confirmed a number and the owner shared a payment update."))
         org.junit.Assert.assertEquals("You were joking about deleting the build.", p("The owner was joking about deleting the build."))
         org.junit.Assert.assertEquals("Talk of a recent trip.", p("The conversation revolved around a recent trip."))
-        org.junit.Assert.assertEquals("Started with you mentioning a trek.", p("The conversation started with the owner mentioning a trek."))
+        org.junit.Assert.assertEquals("Started with you mentioning a trek.", p("The conversation started with you mentioning a trek."))
+    }
+    @org.junit.Test fun diaryKeepsOrdinarySentences() {
+        val t = "The air ticket was booked for Friday. Dad fixed the air conditioner. Mom fell and bruised her knee, so you took her to the doctor. The sky was clear, so you walked 2.5 km."
+        org.junit.Assert.assertEquals(t, app.echomind.brain.Journal.dropStock(t))
     }
     @org.junit.Test fun diaryDropsTheAirFelt() {
         val t = "Khatm bhai and Yashwant were there. The air in the room felt thick with all the things to fix. We fixed the login by six."
         org.junit.Assert.assertEquals("Khatm bhai and Yashwant were there. We fixed the login by six.", app.echomind.brain.Journal.dropStock(t))
+    }
+    @org.junit.Test fun keepsRealContent() {
+        // From the review: none of these may change.
+        listOf(
+            "You paid Rahul 2.5 lakh. Meet at 10.30 at Dr. Sharma's clinic, Rs. 500 fee.",
+            "You and Priya planned the podcast recording for Sunday.",
+            "Your phone's audio kept cutting out during the call with Amit.",
+            "You agreed to send the invoice, but it's unclear when.",
+            "You asked the owner of the flat about the rent.",
+            "The owner of the flat called about the rent.",
+            "The owner's dog barked all through the call.",
+            "Rahul said what he told you is true.",
+            "माँ ने दूध लाने को कहा। आप आठ बजे तक घर आएँगे।",
+        ).forEach { org.junit.Assert.assertEquals(it, p(it)) }
+    }
+    @org.junit.Test fun dropsLabelRanges() {
+        org.junit.Assert.assertEquals("Several speakers talked about the match.", p("Several speakers (S1 to S22) talked about the match."))
     }
     @org.junit.Test fun leavesPlainTextAlone() {
         val s = "Mom asked you to bring milk. You said you'd be home by eight."

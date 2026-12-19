@@ -198,8 +198,8 @@ class Journal(private val db: Db, private val ai: Ai, private val settings: Sett
     companion object {
         /** Stock phrases a small model reaches for when it has nothing real to say. */
         private val stock = Regex(
-            "(?i)\\b(the air\\b[^.!?]{0,24}\\b(felt|was|is|seemed|hung|thickened|turned|itself)|hanging in the air|in the air of|(quiet|steady|low) hum|tapestry|symphony|testament to|slow-motion|film reel|bled into|bruised|fabric of|tangle of|currents? of|whirlwind of|" +
-                "the (light|sky) (outside|was|had)|mountains? will call|tomorrow will (bring|hold)|a collection of small|interlocking pieces)",
+            "(?i)\\b(the air (in the room |around (us|me) )?(felt|seemed|hung|thickened|itself)|hanging in the air|in the air of the room|(quiet|steady|low) hum of|tapestry|symphony of|testament to|slow-motion|film reel|bled into|bruised (sky|light|clouds?|evening)|fabric of (the|my|our) day|tangle of|currents? of (thought|emotion|feeling)|whirlwind of|" +
+                "the (light|sky) outside|mountains? will call|tomorrow will (bring|hold)|a collection of small|interlocking pieces)",
         )
 
         /**
@@ -208,7 +208,8 @@ class Journal(private val db: Db, private val ai: Ai, private val settings: Sett
          */
         fun dropStock(text: String): String {
             val paras = text.split(Regex("\\n\\s*\\n")).map { p ->
-                Regex("[^.!?]+[.!?]+[\"”’)]*\\s*|[^.!?]+$").findAll(p).map { it.value }.filterNot { stock.containsMatchIn(it) }.joinToString("").trim()
+                // Same splitter as summaries: "2.5 km", "Dr. Rao" and Hindi's । are handled.
+                Plain.sentences(p).filterNot { stock.containsMatchIn(it) }.joinToString("").trim()
             }.filter { it.isNotBlank() }
             val out = paras.joinToString("\n\n")
             return if (out.length >= text.length * 0.4) out else text

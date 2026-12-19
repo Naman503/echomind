@@ -104,6 +104,7 @@ interface UtteranceDao {
 interface ConversationDao {
     @Insert suspend fun insert(c: Conversation): Long
     @Update suspend fun update(c: Conversation)
+    @Query("UPDATE conversations SET summary = :summary WHERE id = :id AND summary = :old") suspend fun replaceSummary(id: Long, old: String, summary: String)
     @Query("SELECT * FROM conversations WHERE id = :id") suspend fun get(id: Long): Conversation?
     @Query("SELECT * FROM conversations WHERE id = :id") fun observe(id: Long): Flow<Conversation?>
     @Query("SELECT * FROM conversations WHERE id IN (:ids)") suspend fun byIds(ids: List<Long>): List<Conversation>
@@ -147,6 +148,7 @@ interface MemoryDao {
     @Query("DELETE FROM facts WHERE id = :id") suspend fun deleteFact(id: Long)
 
     @Query("SELECT value FROM kv WHERE `key` = :key") suspend fun kv(key: String): String?
+    @Query("SELECT updatedAt FROM kv WHERE `key` = :key") suspend fun kvAt(key: String): Long?
     @Query("SELECT `key` FROM kv WHERE `key` LIKE :prefix || '%'") suspend fun kvPrefix(prefix: String): List<String>
     @Query("SELECT value FROM kv WHERE `key` = :key") fun observeKv(key: String): Flow<String?>
     @Upsert suspend fun putKv(kv: Kv)
@@ -198,8 +200,11 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE conversationId = :id") fun observeForConversation(id: Long): Flow<List<TaskRow>>
     @Query("SELECT * FROM tasks WHERE createdAt >= :from AND createdAt < :to") suspend fun createdIn(from: Long, to: Long): List<TaskRow>
     @Query("SELECT * FROM tasks WHERE completedAt >= :from AND completedAt < :to") suspend fun completedIn(from: Long, to: Long): List<TaskRow>
-    @Query("UPDATE tasks SET status = 'dismissed', dismissReason = 'expired', updatedAt = :now WHERE status = 'suggested' AND createdAt < :before")
+    // A task moved back from your list (marked 'kept') waits for you; other suggestions expire.
+    @Query("UPDATE tasks SET status = 'dismissed', dismissReason = 'expired', updatedAt = :now WHERE status = 'suggested' AND createdAt < :before AND (dismissReason IS NULL OR dismissReason != 'kept')")
     suspend fun expireSuggestions(before: Long, now: Long): Int
+    @Query("UPDATE tasks SET dismissReason = 'kept' WHERE status = 'suggested' AND origin = 'ai' AND updatedAt BETWEEN :from AND :to")
+    suspend fun markKept(from: Long, to: Long): Int
     @Query("DELETE FROM tasks WHERE id = :id") suspend fun delete(id: Long)
 }
 
@@ -292,6 +297,7 @@ data class SubtaskCount(val id: Long, val total: Int, val done: Int)
 @Dao
 interface DayDao {
     @Upsert suspend fun upsert(d: DayEntry)
+    @Query("UPDATE days SET diary = :diary WHERE day = :day AND diary = :old") suspend fun replaceDiary(day: String, old: String, diary: String)
     @Query("SELECT * FROM days WHERE day = :day") suspend fun get(day: String): DayEntry?
     @Query("SELECT * FROM days WHERE day = :day") fun observe(day: String): Flow<DayEntry?>
     @Query("SELECT * FROM days ORDER BY day DESC LIMIT :n") fun observeRecent(n: Int): Flow<List<DayEntry>>

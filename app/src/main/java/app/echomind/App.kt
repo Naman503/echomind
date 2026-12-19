@@ -202,6 +202,7 @@ class App : Application() {
             runCatching { cleanJunk(g) }
             runCatching { cleanOtherThings(g) }
             runCatching { plainSummaries(g) }
+            runCatching { markKeptTasks(g) }
             runCatching { fixPeople(g) }
             runCatching { retryStuck(g) }
             runCatching { g.travel.showOngoing(); g.travel.checkPlans() }
@@ -238,19 +239,28 @@ class App : Application() {
         if (g.db.memory().kv("plainSummaries4") == "1") return
         for (c in g.db.conversations().inRangeOnce(0, Long.MAX_VALUE)) {
             val p = app.echomind.brain.Plain.summary(c.summary)
-            if (c.summary != null && p != c.summary) g.db.conversations().update(c.copy(summary = p))
+            // Only the summary column, and only if nothing changed it meanwhile.
+            if (c.summary != null && p != c.summary) g.db.conversations().replaceSummary(c.id, c.summary, p)
         }
         for (d in g.db.days().since("0000")) {
             val clean = d.diary?.let { app.echomind.brain.Journal.dropStock(it) }
-            if (clean != null && clean != d.diary) g.db.days().upsert(d.copy(diary = clean))
+            if (clean != null && clean != d.diary) g.db.days().replaceDiary(d.day, d.diary, clean)
         }
         g.db.memory().putKv(app.echomind.data.Kv("plainSummaries4", "1", System.currentTimeMillis()))
+    }
+
+    /** Once: tasks the first recheck moved back to Suggestions are marked, so they wait instead of expiring. */
+    private suspend fun markKeptTasks(g: Graph) {
+        if (g.db.memory().kv("keptMarked") == "1") return
+        val at = g.db.memory().kvAt("tasksRechecked2")
+        if (at != null) g.db.tasks().markKept(at - 10 * 60_000L, at + 60_000L)
+        g.db.memory().putKv(app.echomind.data.Kv("keptMarked", "1", System.currentTimeMillis()))
     }
 
     /** Once: "things" that fit no kind and came up a single time were ordinary words (half of everything saved). */
     private suspend fun cleanOtherThings(g: Graph) {
         if (g.db.memory().kv("otherThingsClean") == "1") return
-        for (e in g.db.memory().allEntities()) if (e.kind == "other" && e.mentions <= 1 && !e.pinned) { g.db.mentions().deleteFor(e.id); g.db.memory().deleteEntity(e.id) }
+        for (e in g.db.memory().allEntities()) if (e.kind == "other" && e.mentions <= 1 && !e.pinned && e.status == null) { g.db.mentions().deleteFor(e.id); g.db.memory().deleteEntity(e.id) }
         g.db.memory().putKv(app.echomind.data.Kv("otherThingsClean", "1", System.currentTimeMillis()))
     }
 

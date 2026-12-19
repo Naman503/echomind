@@ -104,7 +104,8 @@ class Tasks(private val db: Db, private val settings: SettingsStore, private val
             // A reminder still to come was set or kept on purpose.
             if (t.remindAt != null && t.remindAt > now) continue
             reminders.cancel(t.id)
-            db.tasks().update(t.copy(status = "suggested", remindAt = null, updatedAt = System.currentTimeMillis()))
+            // "kept": it was on your list, so it waits in Suggestions instead of expiring like a fresh one.
+            db.tasks().update(t.copy(status = "suggested", remindAt = null, dismissReason = "kept", updatedAt = System.currentTimeMillis()))
             moved++
         }
         db.memory().putKv(app.echomind.data.Kv("tasksRechecked2", "$moved", System.currentTimeMillis()))
@@ -145,7 +146,7 @@ class Tasks(private val db: Db, private val settings: SettingsStore, private val
     suspend fun accept(t: TaskRow, auto: Boolean = false) {
         app.echomind.telemetry.Usage.count("task_review", mapOf("action" to "accepted", "auto" to auto))
         val now = System.currentTimeMillis()
-        val updated = t.copy(status = "open", updatedAt = now)
+        val updated = t.copy(status = "open", dismissReason = null, updatedAt = now)
         db.tasks().update(updated)
         if (updated.remindAt != null && updated.remindAt > now) reminders.schedule(updated)
     }
