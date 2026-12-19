@@ -473,6 +473,15 @@ fun TasksScreen() {
                         else item {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("Found in your conversations. Accept what's real.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    val all = review.toList()
+                                    scope.launch {
+                                        all.forEach { g.tasks.dismiss(it, "Dismissed all") }
+                                        val r = snackbar.showSnackbar("Dismissed ${all.size}", actionLabel = "Undo", withDismissAction = true)
+                                        // Back exactly as they were (dismiss only changed status and reason).
+                                        if (r == SnackbarResult.ActionPerformed) all.forEach { g.db.tasks().update(it) }
+                                    }
+                                }) { Text("Dismiss all") }
                                 TextButton(onClick = { scope.launch { review.forEach { g.tasks.accept(it) } } }) { Text("Accept all") }
                             }
                         }
