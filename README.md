@@ -276,7 +276,7 @@ You need JDK 17 and the Android SDK.
 git clone https://github.com/Naman503/echomind.git
 cd echomind
 ./gradlew :app:testDebugUnitTest      # unit tests
-./gradlew :app:assembleRelease        # app/build/outputs/apk/release/EchoMind-1.0.0-release.apk
+./gradlew :app:assembleRelease        # app/build/outputs/apk/release/EchoMind-1.2.0-release.apk
 ```
 
 - The release build is signed with the debug key, so you can install it over a local build.
